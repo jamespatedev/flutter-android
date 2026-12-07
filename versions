@@ -1,0 +1,3 @@
+# Flutter versions to build, one per line (stable releases only). Each push to main rebuilds all of them, and so does
+# the monthly schedule, which picks up Ubuntu security updates. The last line is also tagged `latest`.
+3.50.2

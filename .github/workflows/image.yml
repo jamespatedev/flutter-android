@@ -1,0 +1,100 @@
+name: Image
+
+# Builds ghcr.io/jamespatedev/flutter-android:<version> for each version in `versions`, checks it can build an Android
+# app and a Linux app, then pushes it with a build provenance attestation. On pushes to main, monthly (Ubuntu
+# security updates), and by hand.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 6 3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/jamespatedev/flutter-android
+
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+      latest: ${{ steps.list.outputs.latest }}
+    steps:
+      - uses: actions/checkout@v7
+      # Each version with the SHA-256 Google publishes for its Linux archive.
+      - id: list
+        run: |
+          curl -fsSL https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json > releases.json
+          vs=$(grep -v -E '^\s*(#|$)' versions)
+          m=$(for v in $vs; do
+            jq -ce --arg v "$v" '[.releases[] | select(.version == $v and .channel == "stable")][0] | {version, sha256}' releases.json \
+              || { echo "::error::$v is not a stable Flutter release" >&2; exit 1; }
+          done | jq -sc .)
+          echo "matrix=$m" >> "$GITHUB_OUTPUT"
+          echo "latest=$(echo "$vs" | tail -1)" >> "$GITHUB_OUTPUT"
+
+  image:
+    needs: versions
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.versions.outputs.matrix) }}
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: test:${{ matrix.version }}
+          build-args: |
+            FLUTTER_VERSION=${{ matrix.version }}
+            FLUTTER_SHA256=${{ matrix.sha256 }}
+
+      - name: Test
+        run: |
+          docker run --rm test:${{ matrix.version }} sh -ec '
+            flutter --version | grep -q "Flutter ${{ matrix.version }} "
+            flutter doctor -v | grep -E "^\[|Android SDK|Linux toolchain"
+            cd /tmp && flutter create --platforms android,linux t >/dev/null && cd t
+            flutter build apk --debug
+            flutter build linux --release'
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ matrix.version }}
+            ${{ matrix.version == needs.versions.outputs.latest && format('{0}:latest', env.IMAGE) || '' }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=Flutter ${{ matrix.version }} with the Android SDK and the Linux desktop toolchain
+            org.opencontainers.image.licenses=MIT
+            org.opencontainers.image.version=${{ matrix.version }}
+          build-args: |
+            FLUTTER_VERSION=${{ matrix.version }}
+            FLUTTER_SHA256=${{ matrix.sha256 }}
+
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
