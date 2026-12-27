@@ -4,7 +4,7 @@ Docker images with Flutter, the Android SDK and the Linux desktop toolchain, for
 SDK.
 
 ```sh
-docker run --rm -v "$PWD:/app" -w /app ghcr.io/jamespatedev/flutter-android:3.50.2 flutter build apk
+docker run --rm -v "$PWD:/app" -w /app ghcr.io/jamespatedev/flutter-android:3.50.3 flutter build apk
 ```
 
 Status: built for my own projects and updated when they move to a new Flutter. Each tag is one Flutter stable release.
@@ -27,15 +27,16 @@ the same layout, so they drop in where `ghcr.io/cirruslabs/flutter` was used.
 | Tag | |
 | --- | --- |
 | `3.50.2` | Flutter 3.50.2 |
+| `3.50.3` | Flutter 3.50.3 |
 | `latest` | the newest version built |
 
 Versions are listed in [`versions`](versions). Each image is rebuilt on every change and monthly for Ubuntu security
-updates, so a tag moves; pin a digest (`flutter-android:3.50.2@sha256:...`) for builds that must not change. Before a
+updates, so a tag moves; pin a digest (`flutter-android:3.50.3@sha256:...`) for builds that must not change. Before a
 tag is pushed, it builds a new Android app and a new Linux app. Images are `linux/amd64` and carry a
 [build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations):
 
 ```sh
-gh attestation verify oci://ghcr.io/jamespatedev/flutter-android:3.50.2 --owner jamespatedev
+gh attestation verify oci://ghcr.io/jamespatedev/flutter-android:3.50.3 --owner jamespatedev
 ```
 
 ## Licenses
